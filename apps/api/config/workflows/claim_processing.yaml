@@ -1,0 +1,74 @@
+id: claim_processing
+name: Insurance Claim Processing Workflow
+description: Processes insurance claims by validating policy status, claim amount, incident date, and checking for duplicates.
+version: "1.0.0"
+rulesConfigRef: claim_rules.yaml
+
+inputSchema:
+  claimant_name:
+    type: string
+    required: true
+    description: Full name of the claimant
+
+  policy_id:
+    type: string
+    required: true
+    description: Unique identifier for the insurance policy
+
+  claim_amount:
+    type: number
+    required: true
+    description: Requested claim amount in USD
+    minimum: 1
+
+  incident_date:
+    type: string
+    required: true
+    description: Date of the incident in YYYY-MM-DD format
+
+  policy_status:
+    type: string
+    required: true
+    description: Current status of the insurance policy
+    enum:
+      - active
+      - expired
+      - suspended
+      - cancelled
+
+  claim_type:
+    type: string
+    required: true
+    description: Type of insurance claim
+    enum:
+      - medical
+      - property
+      - vehicle
+      - liability
+      - life
+
+stages:
+  - id: stage_validation
+    name: Input Validation
+    type: VALIDATION
+    description: Validates all claim fields are present and correctly formatted.
+
+  - id: stage_rules
+    name: Rule Evaluation
+    type: RULES
+    description: Evaluates claim amount, policy status, incident recency, and claim type rules.
+    rulesConfigRef: claim_rules.yaml
+
+  - id: stage_external
+    name: Document Verification
+    type: EXTERNAL_SERVICE
+    description: Calls external document verification service to validate supporting claim documents.
+    serviceName: document_verification
+    failureMode: continue
+    maxRetries: 3
+    baseDelayMs: 1000
+
+  - id: stage_decision
+    name: Final Decision
+    type: DECISION
+    description: Aggregates rule scores and document verification into a final claim decision.

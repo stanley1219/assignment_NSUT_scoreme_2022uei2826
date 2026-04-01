@@ -1,0 +1,53 @@
+workflowId: loan_approval
+version: "1.0.0"
+
+decisionStrategy:
+  autoApproveThreshold: 80   # score% >= 80 → APPROVE
+  autoRejectThreshold: 30    # score% <= 30 → REJECT
+  externalCheckWeight: 20    # external check contributes up to 20 points
+
+rules:
+  - id: rule_credit_score
+    name: Minimum Credit Score
+    type: THRESHOLD
+    description: Applicant must have a credit score of at least 700 to qualify.
+    field: credit_score
+    operator: ">="
+    value: 700
+    weight: 40
+    required: true
+
+  - id: rule_income_ratio
+    name: Income-to-Loan Ratio
+    type: COMPUTED_THRESHOLD
+    description: Annual income must be at least 3x the loan amount to ensure repayment capacity.
+    expression: "annual_income / loan_amount"
+    operator: ">="
+    value: 3.0
+    weight: 30
+    required: true
+
+  - id: rule_employment_status
+    name: Acceptable Employment Status
+    type: CATEGORICAL
+    description: Applicant must be employed or self-employed to qualify for a standard loan.
+    field: employment_status
+    allowedValues:
+      - employed
+      - self_employed
+    weight: 20
+    required: false
+
+  - id: rule_high_value_loan
+    name: High-Value Loan Flag
+    type: CONDITIONAL
+    description: Loans over $500,000 are flagged for mandatory manual review regardless of score.
+    condition:
+      field: loan_amount
+      operator: ">"
+      value: 500000
+    action: manual_review
+    flagMessage: "Loan amount exceeds $500,000 — high-value loans require manual underwriter review."
+    weight: 10
+    required: false
+    forceManualReview: true

@@ -1,0 +1,66 @@
+id: loan_approval
+name: Loan Approval Workflow
+description: Evaluates loan applications based on credit score, income, employment status, and loan amount.
+version: "1.0.0"
+rulesConfigRef: loan_rules.yaml
+
+inputSchema:
+  applicant_name:
+    type: string
+    required: true
+    description: Full name of the loan applicant
+
+  credit_score:
+    type: number
+    required: true
+    description: Applicant's credit score (300-850)
+    minimum: 300
+    maximum: 850
+
+  annual_income:
+    type: number
+    required: true
+    description: Applicant's annual income in USD
+    minimum: 0
+
+  loan_amount:
+    type: number
+    required: true
+    description: Requested loan amount in USD
+    minimum: 1000
+
+  employment_status:
+    type: string
+    required: true
+    description: Current employment status
+    enum:
+      - employed
+      - self_employed
+      - unemployed
+      - retired
+
+stages:
+  - id: stage_validation
+    name: Input Validation
+    type: VALIDATION
+    description: Validates all required fields are present and within acceptable ranges.
+
+  - id: stage_rules
+    name: Rule Evaluation
+    type: RULES
+    description: Evaluates credit score, income-to-loan ratio, employment status, and loan size rules.
+    rulesConfigRef: loan_rules.yaml
+
+  - id: stage_external
+    name: Credit Verification
+    type: EXTERNAL_SERVICE
+    description: Calls external credit verification service to confirm applicant identity and credit standing.
+    serviceName: credit_verification
+    failureMode: continue
+    maxRetries: 3
+    baseDelayMs: 1000
+
+  - id: stage_decision
+    name: Final Decision
+    type: DECISION
+    description: Aggregates rule scores and external check results into a final approval decision.

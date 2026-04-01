@@ -1,0 +1,52 @@
+workflowId: claim_processing
+version: "1.0.0"
+
+decisionStrategy:
+  autoApproveThreshold: 75   # score% >= 75 → APPROVE
+  autoRejectThreshold: 25    # score% <= 25 → REJECT
+  externalCheckWeight: 20    # document verification contributes up to 20 points
+
+rules:
+  - id: rule_policy_active
+    name: Active Policy Required
+    type: CATEGORICAL
+    description: The policy must be in active status to process any claim.
+    field: policy_status
+    allowedValues:
+      - active
+    weight: 35
+    required: true
+
+  - id: rule_claim_amount_threshold
+    name: Standard Claim Amount Threshold
+    type: THRESHOLD
+    description: Claims of $50,000 or less are eligible for automated processing.
+    field: claim_amount
+    operator: "<="
+    value: 50000
+    weight: 25
+    required: false
+
+  - id: rule_incident_recency
+    name: Incident Within Coverage Window
+    type: THRESHOLD
+    description: Incident must have occurred within the last 90 days to be eligible.
+    field: days_since_incident
+    operator: "<="
+    value: 90
+    weight: 30
+    required: true
+
+  - id: rule_large_claim_review
+    name: Large Claim Manual Review Flag
+    type: CONDITIONAL
+    description: Claims exceeding $50,000 are flagged for mandatory manual adjuster review.
+    condition:
+      field: claim_amount
+      operator: ">"
+      value: 50000
+    action: manual_review
+    flagMessage: "Claim amount exceeds $50,000 — requires manual adjuster review before processing."
+    weight: 10
+    required: false
+    forceManualReview: true

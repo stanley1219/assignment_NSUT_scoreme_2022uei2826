@@ -1,0 +1,84 @@
+id: employee_onboarding
+name: Employee Onboarding Workflow
+description: Validates new employee onboarding requests against document requirements, budget availability, and position-level policies.
+version: "1.0.0"
+rulesConfigRef: onboarding_rules.yaml
+
+inputSchema:
+  employee_name:
+    type: string
+    required: true
+    description: Full name of the new employee
+
+  department:
+    type: string
+    required: true
+    description: Department the employee is joining
+    enum:
+      - engineering
+      - sales
+      - marketing
+      - finance
+      - hr
+      - operations
+      - legal
+
+  position_level:
+    type: string
+    required: true
+    description: Seniority level of the position
+    enum:
+      - junior
+      - mid
+      - senior
+      - lead
+      - director
+      - vp
+
+  start_date:
+    type: string
+    required: true
+    description: Proposed start date in YYYY-MM-DD format
+
+  documents_submitted:
+    type: string
+    required: true
+    description: Comma-separated list of submitted document types (e.g. "id,contract,tax_form")
+
+  annual_budget_remaining:
+    type: number
+    required: true
+    description: Remaining annual headcount budget for the department in USD
+    minimum: 0
+
+  annual_salary:
+    type: number
+    required: true
+    description: Agreed annual salary for the position in USD
+    minimum: 0
+
+stages:
+  - id: stage_validation
+    name: Input Validation
+    type: VALIDATION
+    description: Validates all required onboarding fields are present and correctly formatted.
+
+  - id: stage_rules
+    name: Rule Evaluation
+    type: RULES
+    description: Evaluates document completeness, budget sufficiency, start date validity, and position-level policies.
+    rulesConfigRef: onboarding_rules.yaml
+
+  - id: stage_external
+    name: Background Check
+    type: EXTERNAL_SERVICE
+    description: Calls external background check service to verify employment history and credentials.
+    serviceName: background_check
+    failureMode: continue
+    maxRetries: 3
+    baseDelayMs: 1000
+
+  - id: stage_decision
+    name: Final Decision
+    type: DECISION
+    description: Aggregates rule scores and background check results into a final onboarding approval.

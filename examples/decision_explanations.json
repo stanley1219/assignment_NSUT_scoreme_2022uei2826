@@ -1,0 +1,248 @@
+{
+  "description": "Three representative outcomes from the loan_approval workflow, showing how the scoring and override rules interact to produce APPROVE, MANUAL_REVIEW (required-rule failure), and MANUAL_REVIEW (forceManualReview flag).",
+  "workflow": "loan_approval",
+  "rules_summary": {
+    "rule_credit_score":  { "type": "THRESHOLD",           "weight": 40, "required": true,  "condition": "credit_score >= 700" },
+    "rule_income_ratio":  { "type": "COMPUTED_THRESHOLD",  "weight": 30, "required": true,  "condition": "annual_income / loan_amount >= 3.0" },
+    "rule_employment":    { "type": "CATEGORICAL",         "weight": 20, "required": false, "condition": "employment_status in [employed, self_employed]" },
+    "rule_high_value":    { "type": "CONDITIONAL",         "weight": 10, "required": false, "condition": "loan_amount > 500000 → forceManualReview" },
+    "external_check":     { "type": "EXTERNAL_SERVICE",    "weight": 20, "service": "credit_verification" }
+  },
+  "decision_strategy": {
+    "autoApproveThreshold": 80,
+    "autoRejectThreshold": 30,
+    "note": "score% >= 80 → APPROVE | score% <= 30 → REJECT | between → MANUAL_REVIEW. Required-rule failure and forceManualReview both override the score-based path to MANUAL_REVIEW regardless of score%."
+  },
+  "examples": [
+    {
+      "scenario": "approved_loan",
+      "description": "Strong applicant. All four rules pass, external credit check passes. Score 120/120 = 100%, well above the 80% approval threshold.",
+      "input": {
+        "applicant_name": "Jane Smith",
+        "credit_score": 750,
+        "annual_income": 150000,
+        "loan_amount": 40000,
+        "employment_status": "employed"
+      },
+      "rule_results": [
+        {
+          "ruleId": "rule_credit_score",
+          "ruleName": "Minimum Credit Score",
+          "type": "THRESHOLD",
+          "passed": true,
+          "score": 40,
+          "maxScore": 40,
+          "message": "credit_score (750) satisfies >= 700",
+          "inputValues": { "credit_score": 750 }
+        },
+        {
+          "ruleId": "rule_income_ratio",
+          "ruleName": "Income-to-Loan Ratio",
+          "type": "COMPUTED_THRESHOLD",
+          "passed": true,
+          "score": 30,
+          "maxScore": 30,
+          "message": "annual_income / loan_amount = 3.75 satisfies >= 3",
+          "inputValues": { "annual_income": 150000, "loan_amount": 40000 }
+        },
+        {
+          "ruleId": "rule_employment_status",
+          "ruleName": "Acceptable Employment Status",
+          "type": "CATEGORICAL",
+          "passed": true,
+          "score": 20,
+          "maxScore": 20,
+          "message": "employment_status 'employed' is allowed",
+          "inputValues": { "employment_status": "employed" }
+        },
+        {
+          "ruleId": "rule_high_value_loan",
+          "ruleName": "High-Value Loan Flag",
+          "type": "CONDITIONAL",
+          "passed": true,
+          "score": 10,
+          "maxScore": 10,
+          "message": "Condition not triggered",
+          "inputValues": { "loan_amount": 40000 }
+        }
+      ],
+      "external_check_result": {
+        "serviceName": "credit_verification",
+        "passed": true,
+        "attempts": 1,
+        "responseData": { "verified": true, "service": "credit_verification" }
+      },
+      "decision": {
+        "action": "APPROVE",
+        "totalScore": 120,
+        "maxScore": 120,
+        "scorePercent": 100.0,
+        "explanation": "Score: 120/120 (100%). Decision: APPROVED. External check (credit_verification): passed.",
+        "scoring_breakdown": {
+          "rules_score": 100,
+          "rules_max": 100,
+          "external_bonus": 20,
+          "external_max": 20,
+          "total": 120,
+          "max_possible": 120
+        },
+        "override_applied": null
+      }
+    },
+    {
+      "scenario": "rejected_loan",
+      "description": "Weak applicant. Credit score is below the 700 threshold (required rule) and the income-to-loan ratio is below 3.0 (required rule). Employment is also unacceptable and the external check fails. Score 10/120 = 8.33%. Although score% is below the 30% autoRejectThreshold, the required-rule-failure override takes precedence and routes the request to MANUAL_REVIEW rather than automatic REJECT — ensuring a human reviews cases where core eligibility criteria are unmet before issuing a denial.",
+      "input": {
+        "applicant_name": "Tom Davis",
+        "credit_score": 580,
+        "annual_income": 25000,
+        "loan_amount": 30000,
+        "employment_status": "unemployed"
+      },
+      "rule_results": [
+        {
+          "ruleId": "rule_credit_score",
+          "ruleName": "Minimum Credit Score",
+          "type": "THRESHOLD",
+          "passed": false,
+          "required": true,
+          "score": 0,
+          "maxScore": 40,
+          "message": "credit_score (580) does not satisfy >= 700",
+          "inputValues": { "credit_score": 580 }
+        },
+        {
+          "ruleId": "rule_income_ratio",
+          "ruleName": "Income-to-Loan Ratio",
+          "type": "COMPUTED_THRESHOLD",
+          "passed": false,
+          "required": true,
+          "score": 0,
+          "maxScore": 30,
+          "message": "annual_income / loan_amount = 0.83 does not satisfy >= 3",
+          "inputValues": { "annual_income": 25000, "loan_amount": 30000 }
+        },
+        {
+          "ruleId": "rule_employment_status",
+          "ruleName": "Acceptable Employment Status",
+          "type": "CATEGORICAL",
+          "passed": false,
+          "score": 0,
+          "maxScore": 20,
+          "message": "employment_status 'unemployed' not in [employed, self_employed]",
+          "inputValues": { "employment_status": "unemployed" }
+        },
+        {
+          "ruleId": "rule_high_value_loan",
+          "ruleName": "High-Value Loan Flag",
+          "type": "CONDITIONAL",
+          "passed": true,
+          "score": 10,
+          "maxScore": 10,
+          "message": "Condition not triggered",
+          "inputValues": { "loan_amount": 30000 }
+        }
+      ],
+      "external_check_result": {
+        "serviceName": "credit_verification",
+        "passed": false,
+        "attempts": 3,
+        "finalError": "credit_verification returned an error"
+      },
+      "decision": {
+        "action": "MANUAL_REVIEW",
+        "totalScore": 10,
+        "maxScore": 120,
+        "scorePercent": 8.33,
+        "explanation": "Score: 10/120 (8.33%). Decision: MANUAL REVIEW. Failed rules: Minimum Credit Score, Income-to-Loan Ratio, Acceptable Employment Status. External check (credit_verification): failed.",
+        "scoring_breakdown": {
+          "rules_score": 10,
+          "rules_max": 100,
+          "external_bonus": 0,
+          "external_max": 20,
+          "total": 10,
+          "max_possible": 120
+        },
+        "override_applied": "requiredFailed",
+        "override_reason": "One or more rules marked required: true failed (rule_credit_score, rule_income_ratio). Score-based REJECT is bypassed; a human reviewer must confirm the denial."
+      }
+    },
+    {
+      "scenario": "manual_review_loan",
+      "description": "High-value loan. The applicant is financially strong — all four scoring rules pass and the external check passes, producing a score of 110/120 = 91.67%, above the 80% approval threshold. However, the loan amount of $750,000 exceeds $500,000, which triggers the rule_high_value_loan CONDITIONAL rule's forceManualReview flag. The approval-by-score path is overridden and the request is routed to a human underwriter regardless of score.",
+      "input": {
+        "applicant_name": "Sarah Nguyen",
+        "credit_score": 810,
+        "annual_income": 2400000,
+        "loan_amount": 750000,
+        "employment_status": "self_employed"
+      },
+      "rule_results": [
+        {
+          "ruleId": "rule_credit_score",
+          "ruleName": "Minimum Credit Score",
+          "type": "THRESHOLD",
+          "passed": true,
+          "score": 40,
+          "maxScore": 40,
+          "message": "credit_score (810) satisfies >= 700",
+          "inputValues": { "credit_score": 810 }
+        },
+        {
+          "ruleId": "rule_income_ratio",
+          "ruleName": "Income-to-Loan Ratio",
+          "type": "COMPUTED_THRESHOLD",
+          "passed": true,
+          "score": 30,
+          "maxScore": 30,
+          "message": "annual_income / loan_amount = 3.20 satisfies >= 3",
+          "inputValues": { "annual_income": 2400000, "loan_amount": 750000 }
+        },
+        {
+          "ruleId": "rule_employment_status",
+          "ruleName": "Acceptable Employment Status",
+          "type": "CATEGORICAL",
+          "passed": true,
+          "score": 20,
+          "maxScore": 20,
+          "message": "employment_status 'self_employed' is allowed",
+          "inputValues": { "employment_status": "self_employed" }
+        },
+        {
+          "ruleId": "rule_high_value_loan",
+          "ruleName": "High-Value Loan Flag",
+          "type": "CONDITIONAL",
+          "passed": false,
+          "score": 0,
+          "maxScore": 10,
+          "message": "Loan amount exceeds $500,000 — high-value loans require manual underwriter review.",
+          "inputValues": { "loan_amount": 750000 },
+          "forceManualReview": true
+        }
+      ],
+      "external_check_result": {
+        "serviceName": "credit_verification",
+        "passed": true,
+        "attempts": 1,
+        "responseData": { "verified": true, "service": "credit_verification" }
+      },
+      "decision": {
+        "action": "MANUAL_REVIEW",
+        "totalScore": 110,
+        "maxScore": 120,
+        "scorePercent": 91.67,
+        "explanation": "Score: 110/120 (91.67%). Decision: MANUAL REVIEW. Failed rules: High-Value Loan Flag. External check (credit_verification): passed.",
+        "scoring_breakdown": {
+          "rules_score": 90,
+          "rules_max": 100,
+          "external_bonus": 20,
+          "external_max": 20,
+          "total": 110,
+          "max_possible": 120
+        },
+        "override_applied": "forceManualReview",
+        "override_reason": "rule_high_value_loan has forceManualReview: true and its condition (loan_amount > 500000) was met. Score of 91.67% would otherwise qualify for automatic APPROVE."
+      }
+    }
+  ]
+}

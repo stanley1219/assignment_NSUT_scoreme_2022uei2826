@@ -1,0 +1,54 @@
+workflowId: employee_onboarding
+version: "1.0.0"
+
+decisionStrategy:
+  autoApproveThreshold: 75   # score% >= 75 → APPROVE
+  autoRejectThreshold: 20    # score% <= 20 → REJECT
+  externalCheckWeight: 20    # background check contributes up to 20 points
+
+rules:
+  - id: rule_required_documents
+    name: Required Documents Submitted
+    type: CATEGORICAL
+    description: >
+      Applicant must have submitted identity document. The documents_submitted
+      field is pre-processed to check whether "id" appears in the list.
+    field: has_id_document
+    allowedValues:
+      - "true"
+    weight: 30
+    required: true
+
+  - id: rule_budget_sufficient
+    name: Department Budget Sufficient
+    type: COMPUTED_THRESHOLD
+    description: Remaining department budget must be at least equal to the annual salary to approve the hire.
+    expression: "annual_budget_remaining / annual_salary"
+    operator: ">="
+    value: 1.0
+    weight: 30
+    required: true
+
+  - id: rule_start_date_future
+    name: Start Date Must Be Future
+    type: THRESHOLD
+    description: Start date must be at least 1 day in the future (days_until_start is computed pre-evaluation).
+    field: days_until_start
+    operator: ">="
+    value: 1
+    weight: 20
+    required: true
+
+  - id: rule_senior_manual_review
+    name: Senior Position Manual Review
+    type: CONDITIONAL
+    description: Senior, lead, director, and VP positions always require manual HR review regardless of score.
+    condition:
+      field: position_level
+      operator: "=="
+      value: "senior"
+    action: manual_review
+    flagMessage: "Senior and above positions require manual HR review before onboarding approval."
+    weight: 20
+    required: false
+    forceManualReview: true

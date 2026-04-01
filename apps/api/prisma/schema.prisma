@@ -1,0 +1,71 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model WorkflowRequest {
+  id             String   @id @default(uuid())
+  workflowId     String   @map("workflow_id")
+  idempotencyKey String   @unique @map("idempotency_key")
+  inputData      Json     @map("input_data")
+  status         String   @default("RECEIVED")
+  createdAt      DateTime @default(now()) @map("created_at")
+  updatedAt      DateTime @updatedAt @map("updated_at")
+
+  ruleResults  RuleResult[]
+  auditEntries AuditEntry[]
+  decision     Decision?
+
+  @@map("workflow_requests")
+}
+
+model RuleResult {
+  id          String   @id @default(uuid())
+  requestId   String   @map("request_id")
+  ruleId      String   @map("rule_id")
+  ruleName    String   @map("rule_name")
+  passed      Boolean
+  score       Float
+  maxScore    Float    @map("max_score")
+  message     String
+  inputValues Json     @map("input_values")
+  evaluatedAt DateTime @default(now()) @map("evaluated_at")
+
+  request WorkflowRequest @relation(fields: [requestId], references: [id])
+
+  @@map("rule_results")
+}
+
+model AuditEntry {
+  id        String   @id @default(uuid())
+  requestId String   @map("request_id")
+  stageId   String   @map("stage_id")
+  action    String
+  oldState  String?  @map("old_state")
+  newState  String?  @map("new_state")
+  details   Json?
+  timestamp DateTime @default(now())
+
+  request WorkflowRequest @relation(fields: [requestId], references: [id])
+
+  @@map("audit_entries")
+}
+
+model Decision {
+  id          String   @id @default(uuid())
+  requestId   String   @unique @map("request_id")
+  action       String
+  totalScore   Float    @map("total_score")
+  maxScore     Float    @map("max_score")
+  scorePercent Float    @map("score_percent")
+  explanation  String
+  decidedAt   DateTime @default(now()) @map("decided_at")
+
+  request WorkflowRequest @relation(fields: [requestId], references: [id])
+
+  @@map("decisions")
+}
